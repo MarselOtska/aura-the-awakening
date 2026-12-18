@@ -1,0 +1,34 @@
+[project]
+name = "aura-engine"
+version = "0.1.0"
+description = "AURA engine: pairing relay, CV pipeline and gesture interpretation"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "aiortc==1.17.2",
+    "cryptography>=51",
+    "fastapi==0.168.3",
+    "mediapipe==1.5.0",
+    "numpy>=2",
+    "opencv-python-headless>=5.1.0.95",
+    "segno==1.6.6",
+    "uvicorn[standard]>=0.58",
+    "websockets>=17",
+]
+
+[project.scripts]
+aura-engine = "aura_engine.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

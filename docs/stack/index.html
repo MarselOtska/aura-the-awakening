@@ -1,0 +1,175 @@
+<title>AURA Tech Stack</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: engineering drawing. Left index rail of layers, right spec sheet; signal pipeline strip on top. Single committed dark look (DESIGN.md). */
+:root {
+  --obsidian: #07080A; --graphite-900: #0E1013; --graphite-700: #1A1D22;
+  --titanium: #C9CDD2; --titanium-dim: #8A9097; --graphite-400: #6A7079;
+  --signal: #C8F135; --signal-dim: #5E7A12; --alert: #FF5A36;
+  --rule: rgba(201,205,210,.12);
+  --display: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+body { background: var(--obsidian); color: var(--titanium); font: 15px/1.55 var(--display); }
+.wrap { max-width: 1200px; margin: 0 auto; padding-block: 48px 96px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.label { font: 500 11px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--titanium-dim) }
+.label.on { color: var(--signal) }
+
+header { display: grid; grid-template-columns: repeat(12, 1fr); gap: 24px; padding-bottom: 40px; border-bottom: 1px solid var(--rule); position: relative }
+header .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 32px }
+h1 { grid-column: 1 / span 9; margin: 24px 0 0; font: 600 clamp(48px, 9vw, 128px)/.92 var(--display); letter-spacing: -.035em; color: var(--titanium); text-wrap: balance }
+h1 em { font-style: normal; color: var(--signal) }
+header p { grid-column: 1 / span 7; margin: 8px 0 0; max-width: 60ch; color: var(--titanium-dim); font-size: 17px }
+.tick { position: absolute; width: 10px; height: 10px; border-color: var(--titanium-dim); border-style: solid; opacity: .5 }
+.tick.tl { top: -12px; left: -12px; border-width: 1px 0 0 1px } .tick.tr { top: -12px; right: -12px; border-width: 1px 1px 0 0 }
+
+/* pipeline */
+.pipe { margin: 40px 0 0; overflow-x: auto; }
+.pipe ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(150px, 1fr)); min-width: 900px; border: 1px solid var(--rule) }
+.pipe li { padding: 16px; border-right: 1px solid var(--rule); position: relative; display: grid; gap: 6px; align-content: start }
+.pipe li:last-child { border-right: 0 }
+.pipe li b { font: 500 15px/1.3 var(--display); color: var(--titanium) }
+.pipe li span { font: 400 12px/1.45 var(--mono); color: var(--titanium-dim) }
+.pipe li::after { content: ""; position: absolute; right: -4px; top: 22px; width: 7px; height: 7px; background: var(--obsidian); border: 1px solid var(--signal-dim); transform: rotate(45deg); z-index: 1 }
+.pipe li:last-child::after { display: none }
+.pipe .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 8px var(--signal); animation: pulse 2.4s ease-in-out infinite }
+@keyframes pulse { 50% { opacity: .35 } }
+
+/* main */
+main { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 48px; margin-top: 64px }
+nav { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; display: grid; gap: 2px }
+nav button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; font: 500 12px/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--titanium-dim); border-left: 1px solid var(--rule) }
+nav button:hover { color: var(--titanium) }
+nav button[aria-pressed="true"] { color: var(--signal); border-left-color: var(--signal) }
+nav button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px }
+nav button small { color: var(--graphite-400); font: inherit }
+
+section.layer { padding: 32px 0; border-top: 1px solid var(--rule); display: grid; grid-template-columns: repeat(12, minmax(0,1fr)); gap: 16px 24px }
+section.layer:first-child { border-top: 0; padding-top: 0 }
+section.layer > header { all: unset; grid-column: 1 / span 4; display: grid; gap: 8px; align-content: start }
+section.layer h2 { margin: 0; font: 600 28px/1.05 var(--display); letter-spacing: -.02em; text-wrap: balance }
+section.layer .why { margin: 0; color: var(--titanium-dim); font-size: 14px; max-width: 42ch }
+table { grid-column: 5 / -1; width: 100%; border-collapse: collapse; font-size: 14px }
+th { text-align: left; padding: 0 12px 8px 0; border-bottom: 1px solid var(--rule) }
+td { padding: 12px 12px 12px 0; border-bottom: 1px solid var(--rule); vertical-align: top }
+td:first-child { white-space: nowrap; color: var(--titanium); font-weight: 500 }
+td.v { font: 400 12px/1.6 var(--mono); color: var(--signal); font-variant-numeric: tabular-nums; white-space: nowrap }
+td.r { color: var(--titanium-dim) }
+.note { grid-column: 5 / -1; font: 400 12px/1.6 var(--mono); color: var(--titanium-dim); border-left: 1px solid var(--alert); padding-left: 12px }
+.note b { color: var(--alert); font-weight: 500 }
+.tw { grid-column: 5 / -1; overflow-x: auto }
+.tw table { min-width: 520px }
+
+footer { margin-top: 80px; padding-top: 24px; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px }
+
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; gap: 24px }
+  nav { position: static; display: flex; flex-wrap: wrap; gap: 4px }
+  nav button { border-left: 0; border-bottom: 1px solid var(--rule) }
+  nav button[aria-pressed="true"] { border-bottom-color: var(--signal) }
+  nav button small { display: none }
+  section.layer > header, .tw, .note { grid-column: 1 / -1 }
+  h1, header p { grid-column: 1 / -1 }
+}
+@media (prefers-reduced-motion: reduce) { .pipe .dot { animation: none } }
+</style>
+
+<div class="wrap">
+  <header>
+    <i class="tick tl"></i><i class="tick tr"></i>
+    <div class="meta"><span class="label on">AURA / The Awakening</span><span class="label">Stack sheet rev. 2026.12.18</span><span class="label">Facility 2086</span></div>
+    <h1>The body is the <em>interface</em>.</h1>
+    <p>Every library that turns a face, a hand and a phone into game input, and why each one is there. Versions are pinned and checked against each other's peer requirements.</p>
+  </header>
+
+  <div class="pipe" aria-label="Input pipeline from camera to frame">
+    <ol>
+      <li><span class="label">01 Capture</span><b>Camera or phone</b><span>getUserMedia, DeviceOrientation, touch</span></li>
+      <li><span class="label">02 Infer</span><b>MediaPipe</b><span>face 468 pts, hands 21 pts, off the render loop</span></li>
+      <li><span class="label">03 Interpret</span><b>Gesture engine</b><span>One Euro, hysteresis, debounce, dwell</span></li>
+      <li><span class="label">04 Normalize</span><b>GameAction</b><span>aim, select, grab, push, steer</span></li>
+      <li><span class="label">05 Decide</span><b>XState</b><span>chapters, checkpoints, assist</span></li>
+      <li><span class="label">06 Render</span><b><i class="dot" aria-hidden="true" style="display:inline-block;margin-right:8px;vertical-align:middle"></i>R3F + Rapier</b><span>60 fps target, DPR cap 1.75</span></li>
+    </ol>
+  </div>
+
+  <main>
+    <nav aria-label="Filter layers" id="nav"></nav>
+    <div id="layers"></div>
+  </main>
+
+  <footer>
+    <span class="label">Local processing. Landmarks, not video. No identity or emotion inference.</span>
+    <span class="label">Benchmarks: docs/benchmarks/</span>
+  </footer>
+</div>
+
+<script>
+const L = [
+  { id: "vision", name: "Computer vision", why: "Landmarks are computed on the device that owns the camera, so video does not need to travel.", rows: [
+    ["MediaPipe (Python)", "1.5.0", "Face and hand landmarkers via the Tasks API in the Python engine"],
+    ["@mediapipe/tasks-vision", "1.5.0", "Same models in the browser and on the phone, WebGL/WASM"],
+    ["OpenCV (headless)", "4.x", "Capture, color conversion, solvePnP head pose fallback"],
+    ["NumPy", "2.5.5", "Landmark math, filters"] ] },
+  { id: "server", name: "Engine and signaling", why: "One HTTPS origin pairs the phone, relays sensor data and hosts the optional server-side inference.", rows: [
+    ["Python", "3.12", "MediaPipe wheels do not support 3.13+ yet; managed with uv"],
+    ["FastAPI", "0.168.3", "Pairing REST, session WebSockets"],
+    ["Uvicorn", "0.58.0", "ASGI server with TLS"],
+    ["aiortc", "1.17.2", "WebRTC receiver when raw video must go to Python"],
+    ["segno", "1.6.6", "QR code as inline SVG, no image deps"],
+    ["cryptography", "51.0.1", "Self-signed LAN certificate; phones need a secure context for camera and motion"] ],
+    note: "Pairing token: HMAC-SHA256, 120 s TTL, single use, carried in the URL fragment so it never hits a log." },
+  { id: "render", name: "Rendering", why: "Declarative scene graph for five chapters, with hand-written GLSL where the look matters.", rows: [
+    ["three", "0.187.0", "WebGL renderer, PBR materials"],
+    ["@react-three/fiber", "9.8.2", "React renderer for three (needs React 19.0 to 19.3)"],
+    ["@react-three/drei", "10.7.9", "Environment, instancing, text helpers"],
+    ["@react-three/postprocessing", "3.2.2", "Bloom on signal luminance, grain, vignette"],
+    ["Custom GLSL", "", "Hologram fresnel + scanlines, energy orb, portal, light shafts, GPU particles"] ] },
+  { id: "physics", name: "Physics", why: "Objects you grab with a pinch have to feel heavy.", rows: [
+    ["@react-three/rapier", "2.2.0", "Rapier WASM rigid bodies for Telekinesis, Escape and the finale"] ] },
+  { id: "state", name: "State and input", why: "Progression is a statechart, so it can be tested without a GPU; every input source collapses into one action type.", rows: [
+    ["xstate", "5.33.5", "Game machine: boot, pairing, chapters, checkpoints, pause, assist"],
+    ["@xstate/react", "6.1.0", "Bindings"],
+    ["zustand", "5.1.0", "Per-frame shared state (aim, tracking quality) without React re-renders"] ] },
+  { id: "cinema", name: "Cinematics and audio", why: "Authored camera work instead of free-look; sound confirms every recognized gesture.", rows: [
+    ["@theatre/core", "0.7.2", "Keyframed camera sheets per chapter"],
+    ["gsap", "3.15.1", "UI reveals and chapter transitions"],
+    ["howler", "2.2.4", "Spatial audio; sounds synthesized procedurally, so nothing to license"] ],
+    note: "<b>Incompatible:</b> @theatre/r3f 0.7.2 peers on @react-three/fiber ^8. The camera is driven from @theatre/core directly." },
+  { id: "tooling", name: "Build and test", why: "Fast dev loop over HTTPS so the phone can connect to a dev build.", rows: [
+    ["vite", "8.4.4", "Multi-page build: game, phone companion, site"],
+    ["react", "19.3.1", "UI and scene composition"],
+    ["typescript", "7.1.2", "Typed GameAction union shared by all adapters"],
+    ["vitest", "5.1.2", "Input, gesture, state machine, session client, a11y tests"],
+    ["pytest", "", "Tokens, pairing, gestures, queues, latency"],
+    ["@vitejs/plugin-basic-ssl", "2.3.0", "Dev HTTPS"] ] },
+];
+const nav = document.getElementById("nav"), host = document.getElementById("layers");
+const all = { id: "all", name: "All layers" };
+let active = "all";
+try { active = localStorage.getItem("aura-stack-filter") || "all" } catch (e) {}
+function render() {
+  nav.innerHTML = "";
+  [all, ...L].forEach(l => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("aria-pressed", String(active === l.id));
+    b.innerHTML = l.name + (l.rows ? "<small>" + l.rows.length + "</small>" : "");
+    b.onclick = () => { active = l.id; try { localStorage.setItem("aura-stack-filter", active) } catch (e) {} render() };
+    nav.appendChild(b);
+  });
+  host.innerHTML = L.filter(l => active === "all" || l.id === active).map(l => `
+    <section class="layer" id="${l.id}">
+      <header><span class="label on">${l.id}</span><h2>${l.name}</h2><p class="why">${l.why}</p></header>
+      <div class="tw"><table><thead><tr><th class="label">Package</th><th class="label">Version</th><th class="label">Role</th></tr></thead><tbody>
+        ${l.rows.map(r => `<tr><td>${r[0]}</td><td class="v">${r[1] || "-"}</td><td class="r">${r[2]}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${l.note ? `<p class="note">${l.note}</p>` : ""}
+    </section>`).join("");
+}
+render();
+</script>
