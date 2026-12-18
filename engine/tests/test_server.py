@@ -213,3 +213,82 @@ def test_delete_requires_desktop_token(client):
 
 def test_rtc_offer_requires_auth(client):
     assert client.post("/api/rtc/offer", json={"sdp": "x", "type": "offer"}).status_code == 401
+
+
+# ---------------------------------------------------------------- phone resume
+
+
+def test_phone_drops_and_rejoins_with_resume_token(client):
+    data = new_session(client)
+    sid = data["sessionId"]
+    with client.websocket_connect(f"/ws/{sid}") as desk:
+        hello(desk, "desktop", data["desktopToken"])
+        with client.websocket_connect(f"/ws/{sid}") as phone:
+            w = hello(phone, "phone", pair_token(data))
+            resume = w["resumeToken"]
+            assert resume and resume != pair_token(data)
+        assert desk.receive_json()["state"] == "joined"
+        assert desk.receive_json()["state"] == "left"
+        for _ in range(2):  # reusable across several drops
+            with client.websocket_connect(f"/ws/{sid}") as phone:
+                w = hello(phone, "phone", resume)
+                assert w["type"] == "welcome" and w["role"] == "phone"
+                assert w["resumeToken"] == resume
+                assert desk.receive_json() == {"v": 1, "type": "peer", "role": "phone", "state": "joined"}
+                phone.send_json({"v": 1, "type": "touch", "seq": 1, "t": 1, "action": "tap"})
+                assert desk.receive_json()["action"] == "tap"
+            assert desk.receive_json()["state"] == "left"
+
+
+def test_second_concurrent_phone_with_resume_token_4403(client):
+    data = new_session(client)
+    sid = data["sessionId"]
+    with client.websocket_connect(f"/ws/{sid}") as phone:
+        resume = hello(phone, "phone", pair_token(data))["resumeToken"]
+        with client.websocket_connect(f"/ws/{sid}") as other:
+            other.send_json({"v": 1, "type": "hello", "role": "phone", "token": resume})
+            expect_close(other, 4403)
+
+
+def test_resume_token_rejected_after_revoke(client):
+    data = new_session(client)
+    sid = data["sessionId"]
+    with client.websocket_connect(f"/ws/{sid}") as phone:
+        resume = hello(phone, "phone", pair_token(data))["resumeToken"]
+    client.delete(f"/api/sessions/{sid}", headers={"Authorization": f"Bearer {data['desktopToken']}"})
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        ws.send_json({"v": 1, "type": "hello", "role": "phone", "token": resume})
+        expect_close(ws, 4410)
+
+
+def test_resume_token_rejected_after_session_expiry(client, clock):
+    data = new_session(client)
+    sid = data["sessionId"]
+    with client.websocket_connect(f"/ws/{sid}") as phone:
+        resume = hello(phone, "phone", pair_token(data))["resumeToken"]
+    clock.offset = 31 * 60
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        ws.send_json({"v": 1, "type": "hello", "role": "phone", "token": resume})
+        expect_close(ws, 4408)
+
+
+def test_resume_token_not_valid_for_desktop_or_other_session(client):
+    a, b = new_session(client), new_session(client)
+    with client.websocket_connect(f"/ws/{a['sessionId']}") as phone:
+        resume = hello(phone, "phone", pair_token(a))["resumeToken"]
+    for sid, role in ((a["sessionId"], "desktop"), (a["sessionId"], "engine"), (b["sessionId"], "phone")):
+        with client.websocket_connect(f"/ws/{sid}") as ws:
+            ws.send_json({"v": 1, "type": "hello", "role": role, "token": resume})
+            expect_close(ws, 4401)
+    r = client.delete(f"/api/sessions/{a['sessionId']}", headers={"Authorization": f"Bearer {resume}"})
+    assert r.status_code == 401
+
+
+def test_pair_token_still_single_use_after_resume_exists(client):
+    data = new_session(client)
+    sid = data["sessionId"]
+    with client.websocket_connect(f"/ws/{sid}") as phone:
+        hello(phone, "phone", pair_token(data))
+    with client.websocket_connect(f"/ws/{sid}") as ws:
+        ws.send_json({"v": 1, "type": "hello", "role": "phone", "token": pair_token(data)})
+        expect_close(ws, 4403)

@@ -11,14 +11,16 @@ Single source of truth shared by the Python engine (`engine/`), the game (`web/s
 
 `POST /api/sessions` -> 201
 ```json
-{ "sessionId": "s_9f2c...", "desktopToken": "<signed>", "pairUrl": "https://192.168.1.20:8443/phone.html#s=s_9f2c...&t=<signed>", "qrSvg": "<svg ...>", "expiresAt": 1766070000 }
+{ "sessionId": "s_9f2c...", "desktopToken": "<signed>", "pairUrl": "https://192.168.1.20:8443/phone.html#s=s_9f2c...&t=<signed>", "qrSvg": "<svg ...>", "expiresAt": 1766070000, "sessionExpiresAt": 1766071800 }
 ```
+- `expiresAt` is the pair-token (QR) expiry in epoch seconds; `sessionExpiresAt` is the current idle expiry of the session.
 - Tokens are `base64url(payload).base64url(HMAC-SHA256(secret, payload))`; payload `{sid, role, exp, nonce}`. Secret is random per server process (or `AURA_SECRET`).
 - Pair token TTL: 120 s, single use (nonce burned on first successful phone `hello`). Session TTL: 30 min idle, refreshed by traffic.
 - The token lives in the URL fragment (`#`) so it never reaches server logs or Referer headers; the phone page reads it and sends it inside the WS `hello`.
 
 `DELETE /api/sessions/{sid}` (desktop token in `Authorization: Bearer`) -> 204, closes both sockets immediately.
 `GET /api/health` -> `{ ok, version, engine: { camera: bool, mediapipe: bool } }`
+`GET /api/cert` -> the server's self-signed certificate (`application/x-x509-ca-cert`) so a phone can install and trust it; 404 when the server runs without TLS.
 
 ## Session socket
 
@@ -27,11 +29,17 @@ Single source of truth shared by the Python engine (`engine/`), the game (`web/s
 ```json
 { "v":1, "type":"hello", "role":"desktop"|"phone"|"engine", "token":"<signed>", "client": { "ua": "...", "caps": ["camera","motion","touch"] } }
 ```
-Server replies `{type:"welcome", sid, role, peers:["desktop","phone"], expiresAt}` and broadcasts `{type:"peer", role, state:"joined"|"left"}` to the others.
+Server replies `{type:"welcome", sid, role, peers:["desktop","phone"], expiresAt, resumeToken?}` and broadcasts `{type:"peer", role, state:"joined"|"left"}` to the others.
 
-Close codes: 4401 bad/expired token, 4403 role taken or token reused, 4408 session expired, 4410 session revoked (immediate disconnect).
+Token roles accepted per `hello.role`: `desktop` and `engine` need the desktop token; `phone` needs the pair token or the resume token. A token for another role or another session closes with 4401.
 
-### Phone -> desktop (relayed verbatim by server, with server stamp `srvT`)
+**Phone reconnection.** On every successful phone `hello`, `welcome` carries `resumeToken` (signed, token role `phone-resume`, bound to `sid`). The phone keeps it in memory or `sessionStorage` and, after a drop, reconnects with `hello { role: "phone", token: <resumeToken> }`. It is reusable for the life of the session, but only while the phone slot is empty: if another phone socket is live, the attempt closes with 4403. Revoke (`DELETE`, `bye`) or idle expiry ends the session and with it the resume token (4410 / 4408). The pair token stays single use. Recommended client backoff: 0.5 s, 1 s, 2 s, 4 s, capped at 5 s; stop on 4401, 4408 and 4410.
+
+Close codes: 4401 bad/expired/wrong-role token, 4403 role taken or pair token reused, 4408 session expired, 4410 session revoked (immediate disconnect).
+
+### Phone -> desktop (relayed verbatim by server, with server stamp `srvT` and sender role `from`)
+
+Every relayed message is delivered to all other peers of the session with two fields added: `srvT` (server epoch ms) and `from` (`"desktop"|"phone"|"engine"`), so the desktop can tell phone landmarks from engine landmarks. `ping` is answered by the server with `pong {t, srvT}` and not relayed; `hello`, `welcome`, `peer` and `pong` from clients are dropped.
 
 | type | fields | rate |
 |---|---|---|
@@ -46,7 +54,14 @@ Coordinates are normalized: `x,y` in `[0,1]`, origin top-left of the camera fram
 
 ### Engine -> desktop
 
-The Python engine joins as role `engine` (desktop token) and publishes `landmarks` in the same shape, plus `stats {fps, inferMs p50/p95, dropped, queue}` at 1 Hz.
+The Python engine joins as role `engine` (desktop token) and publishes `landmarks` in the same shape, plus `stats {fps, inferMs: {p50, p95}, latencyMs: {p50, p95}, dropped, queue, processed, errors}` at 1 Hz.
+
+It may also publish already-interpreted input as `actions`:
+
+```json
+{ "v":1, "type":"actions", "t": 1766070000123, "actions": [ { "kind":"select", "phase":"start", "source":"hand" } ] }
+```
+`actions` holds `GameAction` objects (see below) with sources `head` or `hand`. Clients that run their own interpretation may ignore it.
 
 ## Raw video (optional path)
 

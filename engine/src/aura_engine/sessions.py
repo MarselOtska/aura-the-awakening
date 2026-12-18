@@ -32,6 +32,8 @@ class Session:
     last_seen: float
     idle_ttl_s: int
     pair_nonce: str = ""
+    resume_nonce: str = ""  # nonce of the reusable phone resume token ("" until first pairing)
+    resume_token: str = ""
     peers: dict[str, Peer] = field(default_factory=dict)
 
     @property

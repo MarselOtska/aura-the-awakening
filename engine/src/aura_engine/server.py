@@ -42,6 +42,7 @@ CLOSE_EXPIRED = 4408
 CLOSE_REVOKED = 4410
 MAX_MESSAGE_BYTES = 64 * 1024
 MAX_SESSIONS = 64
+RESUME_ROLE = "phone-resume"
 SERVER_ONLY_TYPES = {"hello", "welcome", "peer", "pong"}
 
 
@@ -279,7 +280,7 @@ async def _handshake(hub: Hub, ws: WebSocket, sid: str) -> tuple[Session, WsPeer
     try:
         raw = await asyncio.wait_for(ws.receive_text(), timeout=hub.settings.hello_timeout_s)
         hello = json.loads(raw)
-    except (TimeoutError, asyncio.TimeoutError):
+    except TimeoutError:
         await reject(CLOSE_BAD_TOKEN, "hello timeout")
         return None
     except (ValueError, KeyError):
@@ -294,9 +295,9 @@ async def _handshake(hub: Hub, ws: WebSocket, sid: str) -> tuple[Session, WsPeer
     if role not in ("desktop", "phone", "engine"):
         await reject(CLOSE_BAD_TOKEN, "bad role")
         return None
-    token_role = "phone" if role == "phone" else "desktop"
+    token_roles = ("phone", RESUME_ROLE) if role == "phone" else ("desktop",)
     try:
-        payload = hub.signer.verify(str(hello.get("token", "")), sid=sid, roles=(token_role,))
+        payload = hub.signer.verify(str(hello.get("token", "")), sid=sid, roles=token_roles)
     except TokenError as exc:
         await reject(CLOSE_BAD_TOKEN, exc.reason)
         return None
@@ -306,13 +307,15 @@ async def _handshake(hub: Hub, ws: WebSocket, sid: str) -> tuple[Session, WsPeer
         code = {"revoked": CLOSE_REVOKED, "expired": CLOSE_EXPIRED}.get(ended or "", CLOSE_BAD_TOKEN)
         await reject(code, ended or "unknown session")
         return None
-    if role == "phone" and payload.nonce != session.pair_nonce:
-        await reject(CLOSE_BAD_TOKEN, "stale pair token")
+    resuming = payload.role == RESUME_ROLE
+    expected_nonce = session.resume_nonce if resuming else session.pair_nonce
+    if role == "phone" and (not expected_nonce or payload.nonce != expected_nonce):
+        await reject(CLOSE_BAD_TOKEN, "stale token")
         return None
     if role in session.peers:
         await reject(CLOSE_FORBIDDEN, "role taken")
         return None
-    if role == "phone" and not hub.nonces.burn(payload.nonce, payload.exp):
+    if role == "phone" and not resuming and not hub.nonces.burn(payload.nonce, payload.exp):
         await reject(CLOSE_FORBIDDEN, "token reused")
         return None
     peer = WsPeer(ws, role)
@@ -321,10 +324,18 @@ async def _handshake(hub: Hub, ws: WebSocket, sid: str) -> tuple[Session, WsPeer
     except RoleTaken:
         await reject(CLOSE_FORBIDDEN, "role taken")
         return None
-    await peer.send_json({
+    welcome: dict[str, Any] = {
         "v": 1, "type": "welcome", "sid": sid, "role": role,
         "peers": session.roles(), "expiresAt": session.expires_at,
-    })
+    }
+    if role == "phone":
+        if not session.resume_token:
+            # Reusable while the session lives; validity is bounded by the session
+            # (revoke/expiry remove it), the token exp is only an upper bound.
+            session.resume_token, resume = hub.signer.issue(sid, RESUME_ROLE, DESKTOP_TOKEN_TTL_S)
+            session.resume_nonce = resume.nonce
+        welcome["resumeToken"] = session.resume_token
+    await peer.send_json(welcome)
     await hub.broadcast(session, {"v": 1, "type": "peer", "role": role, "state": "joined"}, exclude=role)
     return session, peer
 
