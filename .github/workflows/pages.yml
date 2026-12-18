@@ -21,7 +21,14 @@ jobs:
         run: |
           mkdir -p _site/stack
           cp -r web/dist/. _site/
-          cp docs/stack/index.html _site/stack/index.html
+          {
+            printf '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">\n'
+            printf '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
+            printf '<meta name="description" content="The tech stack behind AURA: The Awakening, a browser game you play with your face, hands and phone.">\n'
+            printf '<style>html{color-scheme:dark}body{margin:0}</style></head><body>\n'
+            cat docs/stack/index.html
+            printf '\n</body></html>\n'
+          } > _site/stack/index.html
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with: { path: _site }

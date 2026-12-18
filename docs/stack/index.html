@@ -65,6 +65,14 @@ td.r { color: var(--titanium-dim) }
 .tw { grid-column: 5 / -1; overflow-x: auto }
 .tw table { min-width: 520px }
 
+.bench { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 24px; padding-top: 32px; border-top: 1px solid var(--rule) }
+.bench h2 { margin: 8px 0; font: 600 28px/1.05 var(--display); letter-spacing: -.02em }
+.bench p { margin: 0; color: var(--titanium-dim); font-size: 14px; max-width: 40ch }
+.bench dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--rule); border-left: 1px solid var(--rule) }
+.bench dl > div { padding: 16px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; gap: 10px; align-content: space-between; min-width: 0 }
+.bench dd { margin: 0; font: 500 40px/1 var(--display); letter-spacing: -.02em; color: var(--titanium); font-variant-numeric: tabular-nums }
+.bench dd small { font: 400 12px var(--mono); color: var(--signal); margin-left: 6px; letter-spacing: .04em }
+@media (max-width: 860px) { .bench { grid-template-columns: 1fr } .bench dl { grid-template-columns: repeat(2, minmax(0, 1fr)) } .bench dd { font-size: 32px } }
 footer { margin-top: 80px; padding-top: 24px; border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px }
 
 @media (max-width: 860px) {
@@ -97,6 +105,18 @@ footer { margin-top: 80px; padding-top: 24px; border-top: 1px solid var(--rule);
       <li><span class="label">06 Render</span><b><i class="dot" aria-hidden="true" style="display:inline-block;margin-right:8px;vertical-align:middle"></i>R3F + Rapier</b><span>60 fps target, DPR cap 1.75</span></li>
     </ol>
   </div>
+
+  <section class="bench" aria-labelledby="bench-h">
+    <div><span class="label on">Measured 2026-12-18</span><h2 id="bench-h">Engine latency</h2><p>Apple M4, CPU only, 640 x 480 synthetic frames. Python engine, face plus hand landmarkers.</p></div>
+    <dl>
+      <div><dt class="label">Inference p50</dt><dd>12.5<small>ms</small></dd></div>
+      <div><dt class="label">Inference p95</dt><dd>13.8<small>ms</small></dd></div>
+      <div><dt class="label">Capture to result p95, 30 fps</dt><dd>15.1<small>ms</small></dd></div>
+      <div><dt class="label">Frames dropped, 30 fps</dt><dd>0<small>/ 300</small></dd></div>
+      <div><dt class="label">Gesture engine p95</dt><dd>5.8<small>us</small></dd></div>
+      <div><dt class="label">Engine tests</dt><dd>74<small>pass</small></dd></div>
+    </dl>
+  </section>
 
   <main>
     <nav aria-label="Filter layers" id="nav"></nav>
