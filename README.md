@@ -32,7 +32,7 @@ The camera starts only when you press a button. Landmarks are computed on the de
 ## Tests
 
 ```bash
-cd engine && uv run pytest     # 74 tests
+cd engine && uv run pytest     # 91 tests
 cd web && npm test
 ```
 

@@ -11,6 +11,7 @@ Input sample shape is the PROTOCOL `landmarks` message body:
 from __future__ import annotations
 
 import math
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -140,6 +141,9 @@ class GestureConfig:
     push_rearm: float = 0.5
     push_min_rate: float = 3.0  # openness units per second
     push_full_rate: float = 8.0
+    # ...and the palm must grow on screen (hand moving towards the camera): depth proxy
+    push_min_growth: float = 0.15  # apparent palm scale vs the minimum in the window
+    push_window_ms: float = 250.0
     # head aim
     yaw_range_deg: float = 20.0
     pitch_range_deg: float = 15.0
@@ -205,6 +209,7 @@ class GestureEngine:
         self._grab_h = Hysteresis(1.0 - c.grab_enter, 1.0 - c.grab_exit)  # on fist-ness
         self._push_armed = False
         self._prev_open: tuple[float, float] | None = None
+        self._scales: deque[tuple[float, float]] = deque()
         self.head_aim: tuple[float, float] | None = None
         self.hand_aim: tuple[float, float] | None = None
         self._last_grab_xy: tuple[float, float] | None = None
@@ -237,6 +242,10 @@ class GestureEngine:
             for st in mon.advance(t_ms):
                 self._on_track(src, st, t_ms, out)
         return out
+
+    def force_lost(self, t_ms: float) -> list[GameAction]:
+        """Input device gone (camera unplugged): drive both sources to `lost` now."""
+        return self.tick(t_ms + self.cfg.lose_ms)
 
     # -- head ---------------------------------------------------------------
 
@@ -297,6 +306,7 @@ class GestureEngine:
         if self._prev_open is not None and t_ms > self._prev_open[1]:
             rate = (openness - self._prev_open[0]) / ((t_ms - self._prev_open[1]) / 1000.0)
         self._prev_open = (openness, t_ms)
+        growth = self._scale_growth(hand.get("scale"), t_ms)
         if self.hand_track.state != "ok":
             return
         ax, ay = _clamp(tx * 2 - 1), _clamp(1 - ty * 2)
@@ -307,7 +317,7 @@ class GestureEngine:
         self._grab(openness, gx, gy, t_ms, out)
         if not self.grabbing:
             self._pinch(pinch, t_ms, out)
-        self._push(openness, rate, t_ms, out)
+        self._push(openness, rate, growth, t_ms, out)
 
     def _grab(self, openness: float, x: float, y: float, t_ms: float, out: list[GameAction]) -> None:
         h = self._grab_h
@@ -330,12 +340,26 @@ class GestureEngine:
             h.active = want
             out.append({"kind": "select", "phase": "start" if want else "end", "source": "hand"})
 
-    def _push(self, openness: float, rate: float, t_ms: float, out: list[GameAction]) -> None:
+    def _scale_growth(self, scale: Any, t_ms: float) -> float | None:
+        """Relative growth of apparent palm size over the push window; None if unknown."""
+        if not isinstance(scale, (int, float)) or scale <= 0:
+            self._scales.clear()
+            return None
+        self._scales.append((t_ms, float(scale)))
+        while self._scales and t_ms - self._scales[0][0] > self.cfg.push_window_ms:
+            self._scales.popleft()
+        return float(scale) / min(s for _, s in self._scales) - 1.0
+
+    def _push(self, openness: float, rate: float, growth: float | None, t_ms: float,
+              out: list[GameAction]) -> None:
+        """Open-palm thrust: openness rising fast AND palm growing (approach). Both required;
+        without a `scale` field there is no depth cue, so no push is emitted."""
         c = self.cfg
         if openness < c.push_rearm:
             self._push_armed = True
             return
         if (self._push_armed and openness >= c.push_open and rate >= c.push_min_rate
+                and growth is not None and growth >= c.push_min_growth
                 and self._debounce.allow("push", t_ms)):
             self._push_armed = False
             strength = _clamp((rate - c.push_min_rate) / (c.push_full_rate - c.push_min_rate), 0.0, 1.0)
@@ -363,4 +387,5 @@ class GestureEngine:
         for f in (*self._tip, *self._palm, self._pinch_f, self._open_f):
             f.reset()
         self._prev_open = None
+        self._scales.clear()
         self._push_armed = False

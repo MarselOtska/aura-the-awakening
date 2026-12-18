@@ -43,7 +43,7 @@ Every relayed message is delivered to all other peers of the session with two fi
 
 | type | fields | rate |
 |---|---|---|
-| `landmarks` | `seq, t, face?: {yaw,pitch,roll (radians), nose:[x,y], conf}`, `hands?: [{side:"L"\|"R", pinch (0..1), openness (0..1), tip:[x,y], palm:[x,y], conf}]` | <= 30 Hz |
+| `landmarks` | `seq, t, face?: {yaw,pitch,roll (radians), nose:[x,y], conf}`, `hands?: [{side:"L"\|"R", pinch (0..1), openness (0..1), tip:[x,y], palm:[x,y], conf, scale?}]` | <= 30 Hz |
 | `motion` | `seq, t, orient: {alpha,beta,gamma} (deg), accel?: {x,y,z} (m/s2)` | <= 60 Hz |
 | `touch` | `seq, t, action: "tap"\|"hold-start"\|"hold-end"\|"swipe", dir?: "up"\|"down"\|"left"\|"right"`, `pad?: [x,y]` | event |
 | `rtc` | `kind: "offer"\|"answer"\|"ice", data` | event |
@@ -52,9 +52,13 @@ Every relayed message is delivered to all other peers of the session with two fi
 
 Coordinates are normalized: `x,y` in `[0,1]`, origin top-left of the camera frame, already mirrored for selfie view.
 
+Head pose convention (verified on real images in `engine/tests/test_vision.py`): `yaw > 0` = face turned towards screen right of the mirrored frame (nose right of face centre); `pitch > 0` = looking up; `roll > 0` = head tilted counter-clockwise on screen.
+
+`scale` (optional) is the apparent palm size: wrist to middle-finger knuckle distance divided by frame height. It is a depth proxy (it grows as the hand approaches the camera). The engine's `push` requires both a fast opening of the hand and `scale` growing by at least 15% within 250 ms; hands without `scale` never produce `push`.
+
 ### Engine -> desktop
 
-The Python engine joins as role `engine` (desktop token) and publishes `landmarks` in the same shape, plus `stats {fps, inferMs: {p50, p95}, latencyMs: {p50, p95}, dropped, queue, processed, errors}` at 1 Hz.
+The Python engine joins as role `engine` (desktop token) and publishes `landmarks` in the same shape, plus `stats {fps, inferMs: {p50, p95}, latencyMs: {p50, p95}, dropped, queue, processed, errors, camera: "ok"|"lost"|"n/a"}` at 1 Hz. If the webcam stalls for more than 1 s (for example, unplugged), the engine publishes `tracking: lost` actions for `head` and `hand`, retries opening the camera with backoff (0.5 to 5 s), and resumes without a restart.
 
 It may also publish already-interpreted input as `actions`:
 

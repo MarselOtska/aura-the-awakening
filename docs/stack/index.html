@@ -107,14 +107,14 @@ footer { margin-top: 80px; padding-top: 24px; border-top: 1px solid var(--rule);
   </div>
 
   <section class="bench" aria-labelledby="bench-h">
-    <div><span class="label on">Measured 2026-12-18</span><h2 id="bench-h">Engine latency</h2><p>Apple M4, CPU only, 640 x 480 synthetic frames. Python engine, face plus hand landmarkers.</p></div>
+    <div><span class="label on">Measured 2026-12-18</span><h2 id="bench-h">Engine latency</h2><p>Apple M4, CPU only, 640 x 480. Python engine, face plus hand landmarkers. Inference on sample frames; latency on a live webcam.</p></div>
     <dl>
       <div><dt class="label">Inference p50</dt><dd>12.5<small>ms</small></dd></div>
       <div><dt class="label">Inference p95</dt><dd>13.8<small>ms</small></dd></div>
-      <div><dt class="label">Capture to result p95, 30 fps</dt><dd>15.1<small>ms</small></dd></div>
-      <div><dt class="label">Frames dropped, 30 fps</dt><dd>0<small>/ 300</small></dd></div>
-      <div><dt class="label">Gesture engine p95</dt><dd>5.8<small>us</small></dd></div>
-      <div><dt class="label">Engine tests</dt><dd>74<small>pass</small></dd></div>
+      <div><dt class="label">Live webcam, capture to result p50</dt><dd>13.3<small>ms</small></dd></div>
+      <div><dt class="label">Live webcam, p95</dt><dd>20.9<small>ms</small></dd></div>
+      <div><dt class="label">Live webcam rate, 0 dropped</dt><dd>28.7<small>fps</small></dd></div>
+      <div><dt class="label">Engine tests</dt><dd>91<small>pass</small></dd></div>
     </dl>
   </section>
 

@@ -19,7 +19,8 @@ uv run aura-engine serve --port 8443            # HTTPS on 0.0.0.0, cert generat
 uv run aura-engine serve --camera 0             # also run the local webcam pipeline in-process
 uv run aura-engine camera --index 0 --sid <sid> --token <desktopToken>   # publish as role "engine"
 uv run aura-engine camera --index 0             # no sid: creates a session and prints its pairUrl
-uv run aura-engine bench [--webcam]             # writes ../docs/benchmarks/engine-<date>.{json,md}
+uv run aura-engine bench [--webcam --index 0]   # writes ../docs/benchmarks/engine-<date>.{json,md}
+# camera and bench accept --width/--height (default 640x480)
 ```
 
 If `../web/dist` exists it is served at `/` (`index.html`, `phone.html`, `site.html`).
@@ -36,6 +37,14 @@ Notes on the contract as implemented:
 - A wrong-role token in `hello` closes with 4401. A burned pair token or occupied role closes with 4403.
 - `welcome` for the phone carries a reusable `resumeToken` for automatic reconnection (see PROTOCOL.md).
 - When `actions` are enabled (default) the engine also publishes `{type:"actions", actions:[GameAction...]}`; clients that do not know the type ignore it.
+
+## Camera problems
+
+If the webcam cannot be opened or sends no frame within 3 s, `camera` and `bench --webcam`
+exit with code 2. They print the camera indices that work (probing 0 to 4) and, on macOS, the fix:
+System Settings > Privacy & Security > Camera, enable your terminal app, then restart it.
+If the camera is unplugged while running, tracking reports `lost`. The engine keeps
+trying to reopen it with backoff and resumes on its own.
 
 ## Trusting the certificate on a phone
 

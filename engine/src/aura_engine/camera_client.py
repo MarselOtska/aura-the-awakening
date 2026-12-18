@@ -11,7 +11,7 @@ from typing import Any
 from websockets.asyncio.client import connect
 
 from .netutil import CERT_DIR
-from .pipeline import CameraSource
+from .pipeline import camera_help, probe_cameras
 from .runtime import Message, VisionRunner
 
 
@@ -33,7 +33,7 @@ def create_session(server: str, ctx: ssl.SSLContext | None) -> dict[str, Any]:
 
 
 async def run_camera(server: str, index: int, sid: str | None, token: str | None,
-                     insecure: bool = False) -> int:
+                     insecure: bool = False, width: int = 640, height: int = 480) -> int:
     https = server.startswith("https")
     ctx = ssl_context(insecure) if https else None
     if not sid or not token:
@@ -52,11 +52,11 @@ async def run_camera(server: str, index: int, sid: str | None, token: str | None
         loop.call_soon_threadsafe(put)
 
     runner = VisionRunner(sink)
-    source = CameraSource(runner.pipeline, index)
     runner.start()
-    if not source.start():
+    source = runner.open_camera(index, width, height)
+    if source is None:
         runner.stop()
-        print(f"camera {index} could not be opened")
+        print(camera_help(index, probe_cameras()))
         return 2
     ws_url = server.replace("https://", "wss://").replace("http://", "ws://") + f"/ws/{sid}"
     try:

@@ -118,7 +118,7 @@ def _synthetic_samples(n: int) -> list[tuple[dict[str, Any], float]]:
                 "conf": 0.95}
         pinch = 0.9 if phase == 1 else 0.2
         openness = 0.1 if phase == 2 else 0.9
-        hand = {"side": "R", "pinch": pinch + rng.normal(0, 0.02), "openness": openness,
+        hand = {"side": "R", "pinch": pinch + rng.normal(0, 0.02), "openness": openness, "scale": 0.2,
                 "tip": [0.5 + 0.2 * math.sin(i / 30), 0.5], "palm": [0.5, 0.6], "conf": 0.9}
         sample: dict[str, Any] = {"face": face, "hands": [hand]}
         if i % 300 > 280:
@@ -142,19 +142,29 @@ def bench_gestures(n: int = 50_000) -> dict[str, Any]:
             "perUpdateMs": _pct(per_call)}
 
 
-def bench_webcam(seconds: float = 5.0, index: int = 0) -> dict[str, Any]:
-    from .pipeline import CameraSource
+def check_camera(index: int, width: int, height: int) -> None:
+    """Fail fast (before the long benchmarks) if the webcam cannot deliver a frame."""
+    from .pipeline import CameraSource, CameraUnavailable
+
+    probe = CameraSource(lambda *_: None, index, width, height)
+    if not probe.open():
+        raise CameraUnavailable(index)
+    probe.stop()
+
+
+def bench_webcam(seconds: float = 5.0, index: int = 0, width: int = 640, height: int = 480) -> dict[str, Any]:
+    from .pipeline import CameraSource, CameraUnavailable
 
     vision = VisionEngine()
     lat: list[float] = []
     pipe = InferencePipeline(lambda f: vision.process(f.image, int(f.t_capture * 1000)),
                              lambda f, r, t: lat.append(t["latencyMs"]), 2)
-    cam = CameraSource(pipe, index)
+    cam = CameraSource(pipe.submit, index, width, height)
     pipe.start()
     if not cam.start():
         pipe.stop()
         vision.close()
-        return {"skipped": f"camera {index} not available"}
+        raise CameraUnavailable(index)
     time.sleep(seconds)
     cam.stop()
     stats = pipe.stats()
@@ -197,8 +207,12 @@ def _markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def run_bench(frames: int = 300, webcam: bool = False, out_dir: str | None = None) -> dict[str, Any]:
+def run_bench(frames: int = 300, webcam: bool = False, out_dir: str | None = None,
+              index: int = 0, width: int = 640, height: int = 480) -> dict[str, Any]:
     import mediapipe
+
+    if webcam:
+        check_camera(index, width, height)
 
     report: dict[str, Any] = {
         "date": dt.date.today().isoformat(),
@@ -213,7 +227,7 @@ def run_bench(frames: int = 300, webcam: bool = False, out_dir: str | None = Non
         report["inference"] = {"skipped": "models missing; run `aura-engine fetch-models`"}
     report["gestures"] = bench_gestures()
     if webcam and models_available():
-        report["webcam"] = bench_webcam()
+        report["webcam"] = bench_webcam(index=index, width=width, height=height)
     dest = Path(out_dir) if out_dir else DOCS_DIR
     dest.mkdir(parents=True, exist_ok=True)
     stem = dest / f"engine-{report['date']}"

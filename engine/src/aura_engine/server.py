@@ -373,7 +373,6 @@ async def _relay_loop(hub: Hub, ws: WebSocket, session: Session, peer: WsPeer) -
 
 def _start_camera(hub: Hub, settings: Settings) -> Any:
     """Start the in-process webcam pipeline; returns an async stopper or None."""
-    from .pipeline import CameraSource
     from .runtime import VisionRunner
 
     if not models_available():
@@ -385,10 +384,12 @@ def _start_camera(hub: Hub, settings: Settings) -> Any:
         loop.call_soon_threadsafe(lambda: asyncio.ensure_future(hub.publish_engine(msg)))
 
     runner = VisionRunner(sink)
-    source = CameraSource(runner.pipeline, settings.camera_index or 0)
     runner.start()
-    if not source.start():
-        log.warning("camera %s could not be opened", settings.camera_index)
+    source = runner.open_camera(settings.camera_index or 0)
+    if source is None:
+        from .pipeline import camera_help, probe_cameras
+
+        log.warning(camera_help(settings.camera_index or 0, probe_cameras()))
         runner.stop()
         return None
     hub.camera_active = True

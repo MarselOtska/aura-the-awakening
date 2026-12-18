@@ -67,6 +67,7 @@ def hand_features(points: np.ndarray, aspect: float) -> dict[str, Any]:
     openness = _clamp01((reach - OPEN_MIN) / (OPEN_MAX - OPEN_MIN))
     palm = p[list(PALM_POINTS)].mean(axis=0)
     return {
+        "scale": round(palm_size, 5),  # apparent palm size / frame height: depth proxy
         "pinch": round(pinch, 4),
         "openness": round(openness, 4),
         "tip": [round(float(p[INDEX_TIP][0]), 5), round(float(p[INDEX_TIP][1]), 5)],

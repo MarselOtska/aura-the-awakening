@@ -30,15 +30,22 @@ def _camera(args: argparse.Namespace) -> int:
     from .camera_client import run_camera
 
     try:
-        return asyncio.run(run_camera(args.server, args.index, args.sid, args.token, args.insecure)) or 0
+        return asyncio.run(run_camera(args.server, args.index, args.sid, args.token, args.insecure,
+                                      args.width, args.height)) or 0
     except KeyboardInterrupt:
         return 0
 
 
 def _bench(args: argparse.Namespace) -> int:
     from .bench import run_bench
+    from .pipeline import CameraUnavailable, camera_help, probe_cameras
 
-    run_bench(frames=args.frames, webcam=args.webcam, out_dir=args.out)
+    try:
+        run_bench(frames=args.frames, webcam=args.webcam, out_dir=args.out,
+                  index=args.index, width=args.width, height=args.height)
+    except CameraUnavailable as exc:
+        print(camera_help(exc.index, probe_cameras()))
+        return 2
     return 0
 
 
@@ -49,6 +56,13 @@ def _fetch(args: argparse.Namespace) -> int:
         print("downloaded", path)
     print("models ready")
     return 0
+
+
+def _camera_args(p: argparse.ArgumentParser, with_index: bool) -> None:
+    if with_index:
+        p.add_argument("--index", type=int, default=0, help="webcam index")
+    p.add_argument("--width", type=int, default=640)
+    p.add_argument("--height", type=int, default=480)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -70,12 +84,14 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--sid", default=None, help="session id (omit to create a new session)")
     c.add_argument("--token", default=None, help="desktop token for --sid")
     c.add_argument("--insecure", action="store_true", help="skip TLS verification")
+    _camera_args(c, with_index=False)
     c.set_defaults(func=_camera)
 
     b = sub.add_parser("bench", help="measure inference and gesture latency")
     b.add_argument("--frames", type=int, default=300)
     b.add_argument("--webcam", action="store_true", help="also benchmark a live webcam")
     b.add_argument("--out", default=None, help="output dir (default: aura/docs/benchmarks)")
+    _camera_args(b, with_index=True)
     b.set_defaults(func=_bench)
 
     f = sub.add_parser("fetch-models", help="download MediaPipe .task models into engine/models")

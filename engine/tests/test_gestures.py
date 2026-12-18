@@ -16,8 +16,9 @@ from aura_engine.gestures import (
 DT = 1000.0 / 30.0
 
 
-def hand(pinch=0.1, openness=0.9, tip=(0.5, 0.5), palm=(0.5, 0.6), conf=0.9):
-    return {"side": "R", "pinch": pinch, "openness": openness, "tip": list(tip), "palm": list(palm), "conf": conf}
+def hand(pinch=0.1, openness=0.9, tip=(0.5, 0.5), palm=(0.5, 0.6), conf=0.9, scale=0.2):
+    return {"side": "R", "pinch": pinch, "openness": openness, "tip": list(tip), "palm": list(palm),
+            "conf": conf, "scale": scale}
 
 
 def face(yaw_deg=0.0, pitch_deg=0.0, conf=0.95):
@@ -185,15 +186,51 @@ def test_fist_grab_start_move_end():
     assert kinds(acts, "select") == []  # a fist is not a pinch
 
 
+# thrust: hand relaxed, then opens fast while moving towards the camera (palm grows on screen)
+THRUST_OPEN = [0.3, 0.3, 0.3, 0.3, 0.6, 0.95, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+THRUST_SCALE = [0.2, 0.2, 0.2, 0.2, 0.23, 0.26, 0.28, 0.29, 0.29, 0.29, 0.29, 0.29]
+
+
 def test_open_palm_push_fires_once_per_thrust():
     eng = GestureEngine()
     _, t = acquire(eng, {"hands": [hand(openness=0.3)]})
-    thrust = [0.3, 0.3, 0.3, 0.3, 0.6, 0.95, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-    seq = [{"hands": [hand(openness=o)]} for o in thrust * 2]
-    acts, _ = run(eng, seq, t)
+    seq = [{"hands": [hand(openness=o, scale=s)]} for o, s in zip(THRUST_OPEN, THRUST_SCALE)]
+    # pull back between thrusts so the palm shrinks again
+    back = [{"hands": [hand(openness=0.3, scale=0.2)]}] * 4
+    acts, _ = run(eng, seq + back + seq, t)
     pushes = kinds(acts, "push")
     assert len(pushes) == 2
     assert all(0 < p["strength"] <= 1 for p in pushes)
+
+
+def test_opening_in_place_is_not_a_push():
+    """False positive guard: same fast opening, but the palm does not grow (no approach)."""
+    eng = GestureEngine()
+    _, t = acquire(eng, {"hands": [hand(openness=0.3)]})
+    rng = np.random.default_rng(2)
+    seq = [{"hands": [hand(openness=o, scale=float(0.2 + rng.normal(0, 0.004)))]} for o in THRUST_OPEN * 3]
+    acts, _ = run(eng, seq, t)
+    assert kinds(acts, "push") == []
+
+
+def test_approach_without_opening_is_not_a_push():
+    eng = GestureEngine()
+    _, t = acquire(eng, {"hands": [hand(openness=0.95)]})
+    seq = [{"hands": [hand(openness=0.95, scale=s)]} for s in THRUST_SCALE * 2]
+    acts, _ = run(eng, seq, t)
+    assert kinds(acts, "push") == []
+
+
+def test_push_requires_scale_field():
+    eng = GestureEngine()
+    _, t = acquire(eng, {"hands": [hand(openness=0.3)]})
+    seq = []
+    for o in THRUST_OPEN:
+        h = hand(openness=o)
+        del h["scale"]
+        seq.append({"hands": [h]})
+    acts, _ = run(eng, seq, t)
+    assert kinds(acts, "push") == []
 
 
 def test_slow_opening_is_not_a_push():
